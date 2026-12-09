@@ -63,8 +63,8 @@ TEXT = {
 # =============================================================================
 # 2. CLASSES shown in the "predicted classes" box: (name, predicted present?)
 # =============================================================================
-CLASSES = [("Soil", True), ("PV", True), ("NPV", True),
-           ("Water", False), ("Snow", False)]
+CLASSES = [("NPV", True), ("PV", True), ("Bare", True),
+           ("Snow", False), ("Water", False)]
 
 # =============================================================================
 # 3. OUTPUT / STYLE

@@ -37,15 +37,10 @@ def main():
              r"\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}",
              r"Class & TPR & FPR & TPR & FPR & TPR & FPR \\", r"\midrule"]
     for cls in C.TABLE_ORDER_PRESENCE:
-        tprs = {v: round(piv.loc[cls, ("tpr", v)], 2) for v, _ in VARIANTS}
-        fprs = {v: round(piv.loc[cls, ("fpr", v)], 2) for v, _ in VARIANTS}
-        best_t, best_f = max(tprs.values()), min(fprs.values())
+        # No bolding: TPR and FPR trade off, so there is no single "best" cell.
         cells = []
         for v, _ in VARIANTS:
-            t = f"{tprs[v]:.2f}"
-            f = f"{fprs[v]:.2f}"
-            cells += [rf"\textbf{{{t}}}" if tprs[v] == best_t else t,
-                      rf"\textbf{{{f}}}" if fprs[v] == best_f else f]
+            cells += [f"{piv.loc[cls, ('tpr', v)]:.2f}", f"{piv.loc[cls, ('fpr', v)]:.2f}"]
         lines.append(f"{C.CLASS_LABELS[cls]} & " + " & ".join(cells) + r" \\")
     lines += [r"\bottomrule", r"\end{tabular}"]
     C.tab_path("table4_presence.tex").write_text("\n".join(lines) + "\n")

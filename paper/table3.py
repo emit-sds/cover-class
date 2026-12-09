@@ -18,7 +18,7 @@ def main():
         assert (Y[ids == u] == Y[ids == u][0]).all(), f"labels vary within polygon {u}"
     P = Y[first]
     rows = []
-    for cls in ["soil", "pv", "npv", "snow+ice", "water"]:
+    for cls in C.DISPLAY_ORDER:
         j = C.CLASSES.index(cls)
         rows.append(dict(cls=C.CLASS_LABELS[cls],
                          **{f"poly_{n}": int((P[:, j] == v).sum()) for n, v in [("present", 1), ("absent", 0), ("uncertain", 2)]},

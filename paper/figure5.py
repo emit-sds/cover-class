@@ -126,7 +126,7 @@ arrow([(126, NY + 11), (130.5, NY + 11)])
 MX, MY, MW, MH = 182, 31, 48, 26
 box(MX, MY, MW, MH, WHITE)
 text(MX + MW / 2, MY + 21.5, "Final logits")
-classes = ["Soil", "PV", "NPV", "Water", "Snow"]
+classes = ["NPV", "PV", "Bare", "Snow", "Water"]
 chip_w, chip_g = 8.4, 0.8
 x0 = MX + (MW - (5 * chip_w + 4 * chip_g)) / 2
 for i, c in enumerate(classes):
@@ -137,7 +137,7 @@ for i, c in enumerate(classes):
 text(MX + MW / 2, MY + 6.6, "NPV logit from aux branch,", style="italic", size=18)
 text(MX + MW / 2, MY + 3.0, "all others from shared head", style="italic", size=18)
 
-npv_cx = x0 + 2 * (chip_w + chip_g) + chip_w / 2
+npv_cx = x0 + classes.index("NPV") * (chip_w + chip_g) + chip_w / 2
 # shared logits -> merge (top)
 arrow([(159.5, SY + 11), (176, SY + 11), (176, MY + 20), (MX, MY + 20)])
 text(167.5, SY + 17.5, "shared", style="italic", size=18)

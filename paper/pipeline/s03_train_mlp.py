@@ -71,10 +71,11 @@ def eval_seed(seed):
     model, _ = C.load_mlp(seed)
     X, F, _ = C.load_sim_test()
     Xo, Yo, _, _ = C.load_ood()
-    res = {}
+    res, thr = {}, None
     for split, x, truth in [("sim_test", X, (F > 0).astype(float)), ("ood", Xo, C.ood_truth_masked(Yo))]:
         p = C.predict_mlp(model, x)
-        thr = C.f1_opt_thr(p, truth)
+        if thr is None:            # sim-test F1-optimal thresholds, reused on OOD
+            thr = C.f1_opt_thr(p, truth)
         res[split] = C.presence_metrics(truth, (p >= thr[None]).astype(int))
         res[split]["mean_f1"] = float(np.mean([res[split][c]["f1"] for c in C.CLASSES]))
     C.out_path("mlp", f"seed_{seed}", "metrics.json").write_text(json.dumps(res, indent=2, default=float))

@@ -1,7 +1,8 @@
 """Figure 6: example validation polygon (FC-35). Unchanged by v2 (no model).
 
 Copied from EMIT-FC/paper/polygon_figure.py; only the hard-coded paths at the
-top were changed to this repo. Needs the FC-35 granule (see README).
+top were changed to this repo. The FC-35 granule is fetched into the granule
+cache on first run (pipeline/emit_download.py, Earthdata login).
 """
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
@@ -32,7 +33,6 @@ Example
       --mmgis-id FC-3 --out fig_FC-3.pdf
 """
 
-from __future__ import annotations
 
 import argparse
 import json
@@ -51,9 +51,9 @@ from matplotlib.lines import Line2D
 # (command-line flags still override them if given)
 # -----------------------------------------------------------------------------
 _PAPER = Path(__file__).resolve().parent
-H5_FILE = _PAPER.parent / "datasets" / "ood" / "validation_20260908_subsampled.h5"
+H5_FILE = _PAPER.parents[1] / "data" / "val_merge_20261128_subsampled.h5"   # = paper.yaml ood_path
 GEOJSON_FILE = _PAPER.parents[1] / "data" / "polygons_verified_20260908.geojson"
-NC_FILE = _PAPER / "outputs" / "downloads" / "FC-35" / "EMIT_L2A_RFL_001_20240701T235941_2418315_004.nc"
+NC_FILE = None                # None -> cached FC-35 granule (pipeline/emit_download.py)
 MMGIS_ID = "FC-35"
 POLYGON_IMAGE = None          # e.g. Path(".../FC-3_basemap.png"), or None
 SCENE_TITLE = None            # None -> uses the .nc file name
@@ -67,7 +67,7 @@ CLASS_COLOR_MAP = {
     "soil": "#A9764F",
     "snow+ice": "#7FC3C9",
 }
-CLASS_DISPLAY = {"soil": "Soil", "pv": "PV", "npv": "NPV",
+CLASS_DISPLAY = {"soil": "Bare", "pv": "PV", "npv": "NPV",
                  "snow+ice": "Snow/ice", "water": "Water"}
 LABEL_TEXT = {0: "absent", 1: "present", 2: "uncertain"}
 
@@ -280,7 +280,9 @@ def make_figure(h5, geojson, nc_file, mmgis_id, out, polygon_image=None,
 
     # label key: filled = present, open = absent, grey ? = unlabeled
     handles = []
-    for c, l in zip(classes, labels):
+    order = ["npv", "pv", "soil", "snow+ice", "water"]
+    rank = {c: order.index(c) if c in order else len(order) for c in classes}
+    for c, l in sorted(zip(classes, labels), key=lambda t: rank[t[0]]):
         col = CLASS_COLOR_MAP.get(c, "#888888")
         mk = dict(marker="s", ms=7, ls="none")
         if l == 1:
@@ -322,6 +324,11 @@ def main():
     p.add_argument("--out", default=OUT_FILE)
     p.add_argument("--dpi", type=int, default=300)
     a = p.parse_args()
+    if a.nc_file is None:
+        import sys
+        sys.path.insert(0, str(_PAPER))
+        from pipeline.emit_download import granule_path
+        a.nc_file = granule_path(a.mmgis_id)   # downloads into the granule cache on first use
     make_figure(a.h5, a.geojson, a.nc_file, a.mmgis_id, a.out,
                 a.polygon_image, a.scene_title, a.max_lines, a.dpi)
 

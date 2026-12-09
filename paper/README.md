@@ -3,7 +3,7 @@
 Regenerates the tables and figures of *Fractional Cover Estimation from Imaging
 Spectroscopy with Machine Learning Informed Conditional Unmixing* (`ref/latex`)
 with the **v2 specmix simulator** (`../src/specmix`), the **existing SpecTf
-label-query checkpoint** (`spectf_decoder_v3/model_epoch800.pth`, not retrained),
+label-query checkpoint** (`spectf_decoder_v4/model_epoch400.pth`, Fresnel sun+sky glint, not retrained),
 and **MLP-NPV retrained** on v2. It ports the relevant parts of
 `EMIT-FC/frac-cover` (Y. Marchetti), which depended on the old `cover_class`
 simulator.
@@ -40,10 +40,11 @@ JULIA_DEPOT_PATH=../julia-depot ../julia-1.10.5/bin/julia --project=. \
 | Stage | Produces |
 |---|---|
 | `pipeline/s01_make_data.py` | 10k held-out sim test set (val endmember split, seed 43), stratified forced-fraction set (5 classes x 20 bins x 1000), and the SMA library (v2-subsampled train-split endmembers: soil 80, pv 40, npv 40, snow+ice 50, water 50) |
-| `pipeline/s02_spectf.py` | SpecTf probabilities and F1-optimal thresholds |
+| `pipeline/s02_spectf.py` | SpecTf probabilities and sim-test F1-optimal thresholds |
 | `pipeline/s03_train_mlp.py` | MLP-NPV trained over 10 CV seeds; picks the seed whose sim mean F1 is closest to the median |
 | `pipeline/s04_sma.py` | E(MC)^2 `nmc30_nend25_bvls`, global plus SpecTf- and MLP-conditional, on sim test and OOD |
-| `pipeline/s05_scene.py <name>` | Scene crop: SpecTf, then global and conditional E(MC)^2 (`configs/scenes.yaml`) |
+| `pipeline/emit_download.py [names]` | EMIT L2A RFL granules via CMR + Earthdata login, into the persistent granule cache |
+| `pipeline/s05_scene.py <name>` | Scene crop: SpecTf, then global and SpecTf-conditional E(MC)^2 (`configs/scenes.yaml`) |
 | `pipeline/s06_logit_thresholds.py` | Optional: F1 thresholds picked on logits instead of probabilities |
 
 | Script | Manuscript item | Output (`figures/`) | Manuscript file (`ref/latex/Figures/`) | EMIT-FC source |
@@ -59,11 +60,12 @@ JULIA_DEPOT_PATH=../julia-depot ../julia-1.10.5/bin/julia --project=. \
 | `figure8.py` | Fig 8a/b, soil/NPV t-SNE and k-NN coverage | `figure8a_tsne_soil_npv_real_only.png`, `figure8b_class_coverage_heatmap_ood.png` | `tsne_soil_npv_real_only.png`, `class_coverage_heatmap_ood.png` | `scripts/tsne_comparison.py` |
 | `figure9.py` | Fig 9, TPR vs fraction | `figure9_tpr_by_fraction.pdf` | `tpr_by_fraction.pdf` | `scripts/plot_tpr_by_fraction.py` |
 | `figure10.py` | Fig 10 and the Sec 4.3 numbers | `figure10_sma_ood_class_count.png` | `sma_ood_class_count_figure.png` | `scripts/compare_sma.py` (`plot_class_count_figure`) |
-| `figure11.py` | Fig 11, FC-8 classes per pixel (scene) | `figure11_num_classes_comparison_fc-8.png` | `num_classes_comparison_fc-8.png` | `scenes/plot_scene.py` |
-| `figure12.py` | Fig 12, FC-8 fraction maps (scene) | `figure12_fraction_cover_comparison.png` | `fraction_cover_comparison.png` | `scenes/plot_scene.py` |
+| `figure11.py` | Fig 11, FC-A classes per pixel (scene; was FC-8) | `figure11_num_classes_comparison_fc-a.png` | `num_classes_comparison_fc-8.png` | `scenes/plot_scene.py` |
+| `figure12.py` | Fig 12, FC-A fraction maps (scene; was FC-8) | `figure12_fraction_cover_comparison.png` | `fraction_cover_comparison.png` | `scenes/plot_scene.py` |
 | `scene_info.py <name>` | Fig 1/11 caption metadata (granule, date, center, RGB nm) | stdout | | `scenes/scene_info.py` |
 | `table1.py` | Tables 1/2, libraries | `table1_libraries.{csv,tex}` | | |
 | `table3.py` | Table 3, validation summary | `table3_validation_summary.{csv,tex}` | | `paper/summarize_polygons.py` |
+| `table3b.py` | New: classifier F1 / thresholds (sim test + OOD; ROC AUC in CSV only) | `table3b_classifier.{csv,tex}` | | new |
 | `table4.py` | Table 4, OOD TPR/FPR | `table4_presence.{csv,tex}` | | `scripts/figures.py` |
 | `table5.py` | Table 5, sim MAE | `table5_mae.{csv,tex}` | | `scripts/figures.py` |
 | `report.py` | Old vs new comparison | `tables/RESULTS.md` | | |
@@ -80,28 +82,62 @@ can choose another seed.
 
 ### Scene figures (1, 6, 11, 12)
 
-These need the EMIT L2A RFL granules (`pipeline/download_scenes.sh`, which
-requires an Earthdata login in `~/.netrc`). After downloading:
-
 ```bash
-python pipeline/s05_scene.py FC-4 && python figure1.py && python scene_info.py FC-4
-python pipeline/s05_scene.py FC-8 && python figure11.py && python figure12.py && python scene_info.py FC-8
-python figure6.py
+./run_scenes.sh          # all three scenes, overnight; log in outputs/scenes.log
+./run_scenes.sh FC-A     # one scene
 ```
 
-A 600x600 crop is ~360k pixels of E(MC)^2. At ~27 ms/pixel/core on 8 jobs,
-that is roughly 20-40 min per variant. The pipeline was validated end to end
-on the local `test-scene` entry, a 40x40 crop of `data/test-scene`.
+Run `./run_all.sh` (at least `pipeline/s02_spectf.py`) first. The scenes use
+its SpecTf sim-test thresholds. Conditional unmixing on scenes always uses
+**SpecTf**, never the MLP.
+
+**Granules.** `pipeline/emit_download.py` looks up each scene's `fid`
+(`configs/scenes.yaml`) in CMR, then downloads the EMIT L2A RFL v001 `.nc`
+(~1.9 GB) from LP DAAC. The file is SHA-512 verified and resumes if
+interrupted. Granules go into a persistent cache outside git and `outputs/`:
+`granule_cache` in `configs/paper.yaml`, which defaults to
+`emit-frac/data/emit_granules/<GranuleUR>/` and can be overridden with
+`$EMIT_GRANULE_CACHE`. Each granule is downloaded once. `s05_scene.py` and
+`figure6.py` download it on first use, so you never need to run the
+downloader by hand. Credentials are read from `$EARTHDATA_TOKEN`, then
+`$EARTHDATA_USERNAME`/`$EARTHDATA_PASSWORD`, then `~/.netrc`
+(`machine urs.earthdata.nasa.gov login <user> password <pass>`).
+`python pipeline/emit_download.py --check` tests the login and
+`--list` shows the cache.
+
+**Resuming.** `s05_scene.py` caches each step in `outputs/scenes/<name>/`:
+SpecTf probabilities, then E(MC)^2 in 5,000-pixel chunks. Rerunning after an
+interruption picks up from the last finished chunk. It refuses to reuse a
+scene directory made with different SpecTf weights. Delete
+`outputs/scenes/<name>` to redo a scene.
+
+| Scene | Figures | Crop | E(MC)^2 |
+|---|---|---|---|
+| FC-35 | 6 | none (no model) | none |
+| FC-A | 11, 12 | 500x500 at [585, 115] (emit20250128t190531, picked with `pipeline/pick_crop.py`) | global + SpecTf-conditional |
+| FC-8 | previous 11, 12 (`--scene FC-8`) | 500x500 at [100, 100] (matched to manuscript panel) | global + SpecTf-conditional |
+| FC-4 | 1 | 500x500 at [0, 0] | global (+ conditional, unused) |
+
+A 600x600 crop is ~360k pixels. FC-8's global run measured ~44 ms/pixel per
+job with 8 jobs before the library cache below (~35 min); the cache roughly halves
+the per-pixel time. Conditional runs are faster because 1-class pixels skip
+E(MC)^2. The pipeline was validated end to end on
+the local `test-scene` entry, a 40x40 crop of `data/test-scene`.
 
 ## Conventions (same as EMIT-FC unless noted)
 
-- **OOD**: `validation_20260908_subsampled.h5` (94 polygons, 18,353 spectra)
-  for every model. Uncertain labels (2) are excluded. The manuscript had used
-  the 20260317 file for SpecTf and the class-count figure.
-- **Thresholds**: per-class F1-optimal, fit on the split being evaluated (sim
-  thresholds for sim test, OOD thresholds for OOD). This is in-sample on OOD,
-  as before. The forced-fraction sweep (Fig 9) uses 0.5, as
-  `plot_tpr_by_fraction.py` did. Scene runs use the OOD thresholds.
+- **OOD**: `data/val_merge_20261128_subsampled.h5` (163 polygons, 26,169
+  spectra; merge of 20260908, 20261028_v2 and 20261104, incl. harder NPV) for
+  every model. Uncertain labels (2) are excluded. The manuscript had used the
+  20260317 file for SpecTf and the class-count figure, and 20260908 for the rest.
+- **Thresholds** (changed 2026-11-28, research-team decision): per-class
+  F1-optimal thresholds fit on the **simulated test set** only, then applied
+  unchanged to OOD and to scenes, for both SpecTF and MLP-NPV. Nothing is fit on
+  the OOD labels (EMIT-FC fit OOD thresholds in-sample on OOD). The OOD-optimal
+  thresholds are still logged in `outputs/<model>/metrics.json` for reference.
+  The forced-fraction sweep (Fig 9) uses 0.5, as `plot_tpr_by_fraction.py` did.
+- **Table 3b** (new): classifier-only per-class F1 (ROC AUC kept in the CSV only) on sim test and
+  OOD, plus the sim-test thresholds, for SpecTF and MLP-NPV.
 - **Table 4**: presence means E(MC)^2 fraction >= 0.05.
 - **Table 5**: MAE over pixels where the class is truly present; mixed is
   0 < x < 1, pure is x = 1.
@@ -109,12 +145,17 @@ on the local `test-scene` entry, a 40x40 crop of `data/test-scene`.
   `refl_scale 0.3`. Conditional pixels with one class get 1.0; pixels with no
   predicted class fall back to global (`unmix_pipeline_v2.jl`). On scenes,
   as in `run_scene.py`, they are left blank.
+- **Library cache** (wrapper only, 2026-12-01): `unmix_pipeline_v2.jl` builds
+  the endmember library once per class subset instead of re-reading the CSV for
+  every pixel. Output is bit-identical to the original script on the paper's
+  OOD global and conditional chunks and on FC-8. The SpectralUnmixing.jl solver
+  is unchanged.
 - **One change to the Julia script**: `SpectralLibrary(..., Float64[])`, with no
   ignore regions. The fork's `get_good_bands_mask` otherwise marks *every*
   band bad when no band lies above 2440 nm, which turns the whole library into NaN.
 - **Figs 7/8**: OOD spectra are colored by the argmax of the 0/1/2 label row,
   as in the original. An uncertain (2) label outranks a present (1) one,
-  which affects 7,809 / 18,353 spectra. `--ood-class present` gives the
+  which affects 8,835 / 26,169 spectra (7,809 / 18,353 in 20260908). `--ood-class present` gives the
   corrected version. The t-SNE uses perplexity 40, KDE `bw_adjust` 1.5, and
   serif paper fonts, matching EMIT-FC `db36a37`. Fig 8b follows
   `class_pairwise_coverage`: the scaler is fit on all OOD spectra and each

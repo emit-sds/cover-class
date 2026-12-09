@@ -149,7 +149,7 @@ text(PX + PW / 2, PY + PH - 4.5, rf"Label-query pooling $\times${N_POOL}")
 QY = PY + PH - 15
 qw, qg = 9.4, 0.9
 qx0 = PX + (PW - (5 * qw + 4 * qg)) / 2
-for i, c in enumerate(C.CLASSES):
+for i, c in enumerate(C.DISPLAY_ORDER):
     chip(qx0 + i * (qw + qg), QY, qw, 6, C.CLASS_LABELS[c].replace("Snow/ice", "Snow"),
          C.CLASS_COLORS[c], size=15, lw=2.4)
 text(PX + PW / 2, QY - 2.6, r"learned class queries $q_c \in \mathbb{R}^{%d}$" % D_MODEL,

@@ -40,7 +40,7 @@ def load_config():
     with open(CONFIG_PATH) as f:
         cfg = yaml.safe_load(f)
     base = CONFIG_PATH.parent
-    for k in ("sim_config", "ood_path", "geojson_path", "outputs", "figures", "tables"):
+    for k in ("sim_config", "ood_path", "geojson_path", "granule_cache", "outputs", "figures", "tables"):
         cfg[k] = _resolve(cfg[k], base)
     for k in ("model_config", "weights"):
         cfg["spectf"][k] = _resolve(cfg["spectf"][k], base)
@@ -63,11 +63,15 @@ CLASS_COLORS = {
     "soil": "#A9764F",
     "snow+ice": "#7FC3C9",
 }
-CLASS_LABELS = {"soil": "Soil", "pv": "PV", "npv": "NPV",
+# Display names: "soil" is the internal key for the soil + rock class, which the
+# manuscript calls "Bare".
+CLASS_LABELS = {"soil": "Bare", "pv": "PV", "npv": "NPV",
                 "snow+ice": "Snow/ice", "water": "Water"}
-# Row order used by the manuscript tables.
-TABLE_ORDER_PRESENCE = ["npv", "pv", "snow+ice", "soil", "water"]
-TABLE_ORDER_MAE = ["soil", "pv", "npv", "snow+ice", "water"]
+# Display order for every table row, legend, panel and matrix axis.
+DISPLAY_ORDER = ["npv", "pv", "soil", "snow+ice", "water"]
+TABLE_ORDER_PRESENCE = DISPLAY_ORDER
+TABLE_ORDER_MAE = DISPLAY_ORDER
+DISPLAY_IDX = [CLASSES.index(c) for c in DISPLAY_ORDER]   # CLASSES column indices in display order
 
 
 def soften(hex_color, factor=0.12):
@@ -171,6 +175,17 @@ def f1_opt_thr(probs, truth):
         fb = 2 * p * r / (p + r + 1e-12)
         thr.append(float(t[int(np.nanargmax(fb))]) if t.size else 1.0)
     return np.array(thr)
+
+
+def roc_auc(truth, probs):
+    """Per-class ROC AUC; truth NaN entries ignored (NaN if one-class)."""
+    from sklearn.metrics import roc_auc_score
+    out = []
+    for c in range(truth.shape[1]):
+        v = np.isfinite(truth[:, c])
+        yt = truth[v, c].astype(int)
+        out.append(roc_auc_score(yt, probs[v, c]) if np.unique(yt).size == 2 else np.nan)
+    return np.array(out)
 
 
 def presence_metrics(truth, pred):
@@ -291,7 +306,9 @@ def run_sma(X, wavelengths, truth, out_dir, subsets=None, n_jobs=None, chunk=Non
     lib = out_path("data", "unmixing_library.csv")
     work = out_dir / "chunks"
     work.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, JULIA_DEPOT_PATH=str(sma["julia_depot"]))
+    # One BLAS thread per process: parallelism comes from n_jobs processes, and
+    # the matrices (207 x 25) are too small for threaded BLAS to help.
+    env = dict(os.environ, JULIA_DEPOT_PATH=str(sma["julia_depot"]), OPENBLAS_NUM_THREADS="1")
 
     def job(k):
         lo, hi = k * chunk, min(n, (k + 1) * chunk)

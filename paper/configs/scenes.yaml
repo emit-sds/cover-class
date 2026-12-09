@@ -1,28 +1,59 @@
-# Scene crops for the manuscript scene figures. nc_file paths are relative to
-# this directory and may be globs (the trailing orbit/scene id varies). Download the EMIT L2A RFL granules into ../outputs/downloads/
-# (see README). Crops are in sensor (downtrack, crosstrack) geometry, as in
+# Scene crops for the manuscript scene figures. Scenes with a `fid` are fetched
+# from LP DAAC (EMITL2ARFL v001) by pipeline/emit_download.py into the granule
+# cache (`granule_cache` in paper.yaml); `granule` is the CMR GranuleUR, used to
+# find the cached file without a CMR query. Scenes with `nc_file` (relative to
+# this directory) use a local file instead. Crops are in sensor (downtrack, crosstrack) geometry, as in
 # EMIT-FC scenes/run_scene.py; crop_origin is [row, col] of the top-left corner.
 
-# Figure 1 -- global unmixing of a desert scene (Anti-Atlas, Morocco).
-# EMIT-FC scenes.yml: FC-4, crop 600 at [0, 0].
+# Figure 1 -- global unmixing of a desert scene (Grand Erg Oriental, eastern Algeria;
+# crop centre 30.139N, 7.781E. EMIT-FC and the manuscript caption said Anti-Atlas,
+# Morocco at 7.779 W -- longitude sign error).
+# EMIT-FC scenes.yml: FC-4, crop 600 at [0, 0]; reduced to 500 (2026-12-02, user)
+# to match the 500x500 Fig 11-12 crop. Old 600 outputs: outputs/scenes/FC-4_crop600_prev/.
 FC-4:
   fid: emit20250124t125641_o02409_s001
-  nc_file: ../outputs/downloads/FC-4/EMIT_L2A_RFL_001_20250124T125641_*.nc
-  crop_size: 600
+  granule: EMIT_L2A_RFL_001_20250124T125641_2502409_027
+  crop_size: 500
   crop_origin: [0, 0]
 
-# Figures 11-12 -- Northern Patagonian Ice Field. The EMIT-FC README runs it
-# with --crop-size 600 --crop-origin 500,500 (not in scenes.yml; confirm).
+# Previous Figures 11-12 scene -- Northern Patagonian Ice Field. The EMIT-FC README's
+# --crop-size 600 --crop-origin 500,500 is NOT the manuscript crop: template-
+# matching the manuscript RGB panel against this granule (2026-12-02) gives
+# 500x500 at [100, 100] (corr 0.86, no flip; scale bar consistent).
 FC-8:
   fid: emit20230904t172442_o24711_s000
-  nc_file: ../outputs/downloads/FC-8/EMIT_L2A_RFL_001_20230904T172442_*.nc
-  crop_size: 600
-  crop_origin: [500, 500]
+  granule: EMIT_L2A_RFL_001_20230904T172442_2324711_001
+  crop_size: 500
+  crop_origin: [100, 100]
+
+# Figures 11-12 (replacement, 2026-12-02) -- snowy farmland and reservoir arm,
+# NE Kansas (PI's choice of granule; crop picked with pipeline/pick_crop.py).
+# Not a validation polygon; "FC-A" is just a label.
+FC-A:
+  fid: emit20250128t190531
+  granule: EMIT_L2A_RFL_001_20250128T190531_2502813_005
+  crop_size: 500
+  crop_origin: [585, 115]
+  # Scene-only snow/ice threshold (sim-test F1-opt is 0.9991, which leaves ~13% of
+  # this crop with no predicted class). Trial 2026-12-02; remove to revert.
+  threshold_overrides: {snow+ice: 0.99}
+
+# Trial 2026-12-03: same crop as FC-A on the reprocessed EMITL2ARFL v002 reflectance
+# (published 2026-11-17), to check whether the bright-snow misses are a v001
+# reflectance issue. Same thresholds/override as FC-A. Not used by any figure by default:
+#   python figure11.py --scene FC-A-v2; python figure12.py --scene FC-A-v2
+FC-A-v2:
+  fid: emit20250128t190531
+  rfl_version: "002"
+  granule: EMIT_L2A_RFL_002_20250128T190531
+  crop_size: 500
+  crop_origin: [585, 115]
+  threshold_overrides: {snow+ice: 0.99}
 
 # Figure 6 -- validation polygon FC-35 (only needs the granule, no unmixing).
 FC-35:
   fid: emit20240701t235941_o18315_s001
-  nc_file: ../outputs/downloads/FC-35/EMIT_L2A_RFL_001_20240701T235941_*.nc
+  granule: EMIT_L2A_RFL_001_20240701T235941_2418315_004
 
 # Local smoke-test scene (already on disk) used to validate the scene pipeline.
 test-scene:

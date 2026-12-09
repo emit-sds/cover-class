@@ -17,14 +17,21 @@ from matplotlib.colors import BoundaryNorm, LinearSegmentedColormap, ListedColor
 import common as C
 
 
-def load_scene(name):
+def load_scene(name, sim_thresholds=False):
+    """sim_thresholds: use the conditional map made with the unmodified sim-test thresholds
+    (fraction_map_simthr.npy; scenes without overrides just use fraction_map.npy)."""
     d = C.out_path("scenes", name, "x").parent
     if not (d / "fraction_map_full.npy").exists():
         raise SystemExit(f"No scene outputs in {d}; run pipeline/s05_scene.py {name} first.")
     out = dict(full=np.load(d / "fraction_map_full.npy"), rgb=np.load(d / "rgb_quicklook.npy"),
                meta=json.loads((d / "scene_meta.json").read_text()))
-    if (d / "fraction_map.npy").exists():
-        out["cond"] = np.load(d / "fraction_map.npy")
+    cond = d / "fraction_map.npy"
+    if sim_thresholds and out["meta"].get("threshold_overrides"):
+        cond = d / "fraction_map_simthr.npy"
+        if not cond.exists():
+            raise SystemExit(f"No {cond}; run pipeline/s05_scene.py {name} --sim-thresholds first.")
+    if cond.exists():
+        out["cond"] = np.load(cond)
     return out
 
 
@@ -47,14 +54,21 @@ def _cmap(cls):
 
 
 def _scalebar(ax, h, w, km=5, px_m=60):
+    """Black scale bar just below the panel (outside the image), left-aligned.
+
+    Length is in pixels (km * 1000 / px_m), so it does not depend on the crop size.
+    px_m = nominal EMIT GSD; sensor-geometry spacing measured from the location
+    grid is ~64-66 m, i.e. the bar is ~7% short of true ground distance.
+    """
     npx = km * 1000 / px_m
-    x0, y0 = 0.05 * w, 0.93 * h
-    ax.plot([x0, x0 + npx], [y0, y0], color="white", lw=2, solid_capstyle="butt")
-    ax.text(x0 + npx / 2, y0 - 0.02 * h, f"{km:g} km", color="white", ha="center", va="bottom")
+    y = h - 0.5 + 0.06 * h
+    ax.plot([-0.5, -0.5 + npx], [y, y], color="black", lw=1.5, solid_capstyle="butt", clip_on=False)
+    ax.text(-0.5 + npx + 0.02 * w, y, f"{km:g} km", color="black", ha="left", va="center", clip_on=False)
     ax.set_xlim(-0.5, w - 0.5), ax.set_ylim(h - 0.5, -0.5)
 
 
-def fraction_cover(fmap, rgb, path, ncols=3, panel_width=2.3, fontsize=8, gamma=0.5):
+def fraction_cover(fmap, rgb, path, ncols=3, panel_width=2.3, fontsize=8, gamma=0.5,
+                   suptitle="Global E(MC)$^2$ unmixing"):
     """RGB panel + one panel per class (Figure 1)."""
     n = len(C.CLASSES) + 1
     nrows = int(np.ceil(n / ncols))
@@ -69,10 +83,10 @@ def fraction_cover(fmap, rgb, path, ncols=3, panel_width=2.3, fontsize=8, gamma=
         _frame(axes[0]), axes[0].set_title("RGB composite", loc="left", fontsize=fontsize + 1, pad=3)
         cb = fig.colorbar(plt.cm.ScalarMappable(), ax=axes[0], orientation="horizontal", fraction=0.05, pad=0.02)
         cb.ax.set_visible(False)
-        for ax, (c, cls) in zip(axes[1:], enumerate(C.CLASSES)):
+        for ax, (c, cls) in zip(axes[1:], zip(C.DISPLAY_IDX, C.DISPLAY_ORDER)):
             im = ax.imshow(fmap[:, :, c], cmap=_cmap(cls), norm=PowerNorm(gamma, vmin=0, vmax=vmax),
                            interpolation="nearest", rasterized=True)
-            _frame(ax), ax.set_title(f"Fractional cover: {cls}", loc="left", fontsize=fontsize + 1, pad=3)
+            _frame(ax), ax.set_title(C.CLASS_LABELS[cls], loc="left", fontsize=fontsize + 1, pad=3)
             cb = fig.colorbar(im, ax=ax, orientation="horizontal", fraction=0.05, pad=0.02, ticks=ticks,
                               extend="max" if clipped else "neither")
             cb.ax.xaxis.set_major_formatter(plt.FormatStrFormatter("%.2g"))
@@ -80,6 +94,8 @@ def fraction_cover(fmap, rgb, path, ncols=3, panel_width=2.3, fontsize=8, gamma=
             cb.ax.tick_params(width=0.5, length=2, labelsize=fontsize - 1)
         for ax in axes[n:]:
             fig.delaxes(ax)
+        if suptitle:
+            fig.suptitle(suptitle, fontsize=fontsize + 2)
         fig.savefig(path, dpi=300, bbox_inches="tight")
         plt.close(fig)
 
@@ -113,28 +129,47 @@ def num_classes_comparison(rgb, maps, titles, path, threshold=0.05, width=7.0, f
         plt.close(fig)
 
 
-def fraction_cover_comparison(maps, titles, path, width=7.5, fontsize=7, gamma=0.5):
-    """Rows = unmixing variants, columns = classes, shared scale (Figure 12)."""
+def fraction_cover_comparison(maps, titles, path, rgb=None, width=7.5, fontsize=7, gamma=0.5):
+    """Rows = unmixing variants, columns = classes, shared scale (Figure 12).
+
+    rgb: optional quicklook, shown as an extra left column (repeated on every row,
+    with a scale bar) so each row reads against the scene.
+    """
     n, m = len(C.CLASSES), len(maps)
     stack = np.stack(maps)
     vmax, clipped = shared_vmax(stack)
-    ticks = np.array([0, 0.25, 1.0]) * vmax
+    ticks = (np.array([0, 0.05, 0.25, 0.5, 1.0]) if gamma < 1 else np.array([0, 0.25, 0.5, 0.75, 1.0])) * vmax
     h, w = maps[0].shape[:2]
-    panel_w = width / n
-    mosaic = [[f"{r}_{c}" for c in range(n)] for r in range(m)]
+    off = 0 if rgb is None else 1
+    panel_w = width / (n + off)
+    mosaic = [([f"{r}_rgb"] if off else []) + [f"{r}_{c}" for c in range(n)] for r in range(m)]
     with plt.rc_context({"font.size": fontsize, "axes.linewidth": 0.6}):
         fig, axd = plt.subplot_mosaic(mosaic, figsize=(width, m * 0.9 * panel_w * h / w + 0.7), layout="constrained")
         fig.get_layout_engine().set(h_pad=0.01, hspace=0)
-        for c, cls in enumerate(C.CLASSES):
+        if off:
+            col = []
+            for r in range(m):
+                ax = axd[f"{r}_rgb"]
+                ax.imshow(np.clip(rgb, 0, 1), interpolation="nearest", rasterized=True)
+                if r == m - 1:
+                    _scalebar(ax, h, w)
+                _frame(ax), ax.set_ylabel(titles[r], fontsize=fontsize + 1)
+                if r == 0:
+                    ax.set_title("RGB composite", loc="left", fontsize=fontsize + 1, pad=3)
+                col.append(ax)
+            # invisible colorbar so the RGB column lines up with the class columns
+            cb = fig.colorbar(plt.cm.ScalarMappable(), ax=col, location="bottom", fraction=0.05, pad=0.02)
+            cb.ax.set_visible(False)
+        for c, (j, cls) in enumerate(zip(C.DISPLAY_IDX, C.DISPLAY_ORDER)):
             col = []
             for r in range(m):
                 ax = axd[f"{r}_{c}"]
-                im = ax.imshow(maps[r][:, :, c], cmap=_cmap(cls), norm=PowerNorm(gamma, vmin=0, vmax=vmax),
+                im = ax.imshow(maps[r][:, :, j], cmap=_cmap(cls), norm=PowerNorm(gamma, vmin=0, vmax=vmax),
                                interpolation="nearest", rasterized=True)
                 _frame(ax)
                 if r == 0:
-                    ax.set_title(cls, loc="left", fontsize=fontsize + 1, pad=3)
-                if c == 0:
+                    ax.set_title(C.CLASS_LABELS[cls], loc="left", fontsize=fontsize + 1, pad=3)
+                if c == 0 and not off:
                     ax.set_ylabel(titles[r], fontsize=fontsize + 1)
                 col.append(ax)
             cb = fig.colorbar(im, ax=col, location="bottom", fraction=0.05, pad=0.02, ticks=ticks,

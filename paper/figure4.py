@@ -22,9 +22,9 @@ from matplotlib.patches import Patch
 import common as C
 from figure3 import with_gaps
 
-TITLES = {"soil": "Soil", "pv": "PV", "npv": "NPV", "snow+ice": "Snow / ice", "water": "Water"}
+TITLES = {"soil": "Bare", "pv": "PV", "npv": "NPV", "snow+ice": "Snow / ice", "water": "Water"}
 TYPE_TITLES = {1: "Single class", 2: "Binary mixture", 3: "Complex mixture (3+ classes)"}
-CLASS_ORDER = ["soil", "pv", "npv", "snow+ice", "water"]
+CLASS_ORDER = C.DISPLAY_ORDER
 
 
 def pick_examples(F, n_per_type=2, min_frac=1e-6, seed=0):

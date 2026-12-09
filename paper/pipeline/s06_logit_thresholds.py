@@ -30,9 +30,11 @@ from s04_sma import data
 def save(tag, predict):
     X, F, _ = C.load_sim_test()
     Xo, Yo, _, _ = C.load_ood()
+    thr = None
     for split, x, truth in [("sim_test", X, (F > 0).astype(float)), ("ood", Xo, C.ood_truth_masked(Yo))]:
         z = predict(x)
-        thr = C.f1_opt_thr(z, truth)
+        if thr is None:            # sim-test thresholds, reused on OOD
+            thr = C.f1_opt_thr(z, truth)
         pred = (z >= thr[None]).astype(np.int8)
         np.savez_compressed(C.out_path(tag, f"pred_{split}.npz"), probs=z, thresholds=thr, presence=pred)
         print(tag, split, "logit thr", thr.round(2), "empty subsets", round(float((pred.sum(1) == 0).mean()), 3))

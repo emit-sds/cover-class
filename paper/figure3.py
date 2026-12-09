@@ -22,8 +22,8 @@ from matplotlib.lines import Line2D
 import common as C
 
 ROCK_COLOR = "#5E3F27"   # darker shade of the soil brown
-TITLES = {"soil": "Soil", "pv": "PV", "npv": "NPV", "snow+ice": "Snow / ice", "water": "Water"}
-PANEL_ORDER = ["soil", "pv", "npv", "snow+ice", "water"]
+TITLES = {"soil": "Bare", "pv": "PV", "npv": "NPV", "snow+ice": "Snow / ice", "water": "Water"}
+PANEL_ORDER = C.DISPLAY_ORDER
 
 
 def with_gaps(wl, y, factor=3.0):
@@ -83,7 +83,7 @@ def main():
     axes[5].axis("off")
     axes[5].legend(handles=[
         Line2D([], [], color="0.45", lw=0.8, label="Retained endmembers\n(v2 subsample)"),
-        Line2D([], [], color=ROCK_COLOR, lw=0.8, label="Rock spectra in soil"),
+        Line2D([], [], color=ROCK_COLOR, lw=0.8, label="Rock spectra in Bare"),
         Line2D([], [], color="black", lw=1.5, label="Class mean"),
     ], loc="center", frameon=False, labelspacing=1.0)
     for ext in ("pdf", "png"):

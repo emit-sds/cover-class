@@ -279,6 +279,11 @@ function main(;
     predicted_spectra = zeros(k, size(simulated_library, 2))
     comp_frac_results = Vector{Vector{Float64}}(undef, k)
 
+    # The library depends only on the class subset (<= 31 distinct), so build
+    # each one once instead of re-reading the CSV for every pixel. Output is
+    # byte-identical: unmix_pixel copies what it slices and reseeds per MC draw.
+    lib_cache = Dict{Vector{String},SpectralLibrary}()
+
     @showprogress for i in 1:k
         subset_str = valid_subset(class_subset[i], class_valid_keys)
         row = collect(simulated_library[i, :])
@@ -307,11 +312,14 @@ function main(;
         # regions are ignored. (With the default ignore list, the public
         # fork's get_good_bands_mask flags *every* band when no band lies
         # above 2440 nm, which NaNs the whole library.)
-        unmixing_library = SpectralLibrary(library_csv, "label", 1, 1, subset_str, 1.0, Float64[])
-        load_data!(unmixing_library)
-        filter_by_class!(unmixing_library)
-        interpolate_library_to_new_wavelengths!(unmixing_library, sim_wl)
-        remove_wavelength_region_inplace!(unmixing_library, true)
+        unmixing_library = get!(lib_cache, subset_str) do
+            lib = SpectralLibrary(library_csv, "label", 1, 1, copy(subset_str), 1.0, Float64[])
+            load_data!(lib)
+            filter_by_class!(lib)
+            interpolate_library_to_new_wavelengths!(lib, sim_wl)
+            remove_wavelength_region_inplace!(lib, true)
+            lib
+        end
 
         n_wl = length(unmixing_library.wavelengths)
         n_endmembers_i = min(

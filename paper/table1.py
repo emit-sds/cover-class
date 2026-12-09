@@ -36,7 +36,7 @@ def main():
     df.to_csv(C.tab_path("table1_libraries.csv"), index=False)
 
     lines = [r"\begin{tabular}{l r r}", r"\toprule",
-             r"Class & $n$ spectra & $n$ reduced (v2) \\", r"\midrule"]
+             r"Class & $n$ spectra & $n$ reduced \\", r"\midrule"]
     lines += [f"{r.cls} & {r.n_spectra:,} & {r.n_reduced} \\\\".replace(",", "{,}") for r in df.itertuples()]
     lines += [r"\bottomrule", r"\end{tabular}"]
     C.tab_path("table1_libraries.tex").write_text("\n".join(lines) + "\n")

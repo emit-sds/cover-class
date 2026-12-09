@@ -1,8 +1,10 @@
 """Stage 2: SpecTf presence probabilities (existing spectf_decoder checkpoint).
 
-Thresholds follow the EMIT-FC convention: per-class F1-optimal thresholds fit
-on each split itself (sim test on sim truth, OOD on OOD labels). The forced-
-fraction sweep uses 0.5, as plot_tpr_by_fraction.py did (no threshold file).
+Thresholds: per-class F1-optimal thresholds fit on the *simulated test set*
+and applied unchanged to OOD (no fitting on the OOD labels). The OOD-optimal
+thresholds are still recorded in metrics.json (ood_f1_opt_thresholds) for
+reference only. The forced-fraction sweep uses 0.5, as plot_tpr_by_fraction.py
+did (no threshold file).
 
 Writes outputs/spectf/pred_{sim_test,ood,forced}.npz and metrics.json.
 """
@@ -25,15 +27,20 @@ def run(predict, tag):
     ff = np.load(C.out_path("data", "forced_fraction.npz"))
 
     metrics = {}
+    thr = None
     for split, x, truth in [("sim_test", X, (F > 0).astype(float)),
                             ("ood", Xo, C.ood_truth_masked(Yo))]:
         probs = predict(x)
-        thr = C.f1_opt_thr(probs, truth)
+        if thr is None:            # sim_test comes first: fit there, reuse on OOD
+            thr = C.f1_opt_thr(probs, truth)
         pred = (probs >= thr[None]).astype(np.int8)
         np.savez_compressed(C.out_path(tag, f"pred_{split}.npz"),
                             probs=probs, thresholds=thr, presence=pred)
         metrics[split] = dict(thresholds=dict(zip(C.CLASSES, thr.tolist())),
+                              roc_auc=dict(zip(C.CLASSES, C.roc_auc(truth, probs).tolist())),
                               **C.presence_metrics(truth, pred))
+        if split == "ood":
+            metrics[split]["ood_f1_opt_thresholds"] = dict(zip(C.CLASSES, C.f1_opt_thr(probs, truth).tolist()))
         print(tag, split, {c: round(m["f1"], 3) for c, m in metrics[split].items() if c in C.CLASSES})
 
     probs = predict(ff["X"])

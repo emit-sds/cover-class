@@ -47,6 +47,7 @@ def coverage_matrix(ood_mode, k=10, max_points=3000, seed=0):
         if len(z) > max_points:
             z = z[rng.choice(len(z), max_points, replace=False)]
         per_class[c] = z
+    order = [c for c in C.DISPLAY_ORDER if c in per_class]
     M = pd.DataFrame(np.nan, index=order, columns=order)
     for a in order:
         for b in order:
@@ -73,9 +74,9 @@ def main():
     M.to_csv(C.tab_path("figure8b_knn_coverage.csv"))
     n = len(M)
     fig, ax = plt.subplots(figsize=(1.1 * n + 2.2, 0.9 * n + 1.8), constrained_layout=True)
-    sns.heatmap(M, annot=True, fmt=".2f", cmap="rocket_r", vmin=0, vmax=1, square=True,
+    sns.heatmap(M.rename(index=C.CLASS_LABELS, columns=C.CLASS_LABELS), annot=True, fmt=".2f", cmap="rocket_r", vmin=0, vmax=1, square=True,
                 linewidths=0.5, linecolor="white", cbar_kws={"label": "k-NN coverage (k=10)"}, ax=ax)
-    ax.set_xlabel("candidate class (nearby neighbor)"), ax.set_ylabel("reference class")
+    ax.set_xlabel("candidate class (nearest neighbor)"), ax.set_ylabel("reference class")
     fig.savefig(C.fig_path("figure8b_class_coverage_heatmap_ood.png"), dpi=300, bbox_inches="tight")
     print(M.round(2))
 

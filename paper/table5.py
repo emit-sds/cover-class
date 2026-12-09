@@ -41,7 +41,10 @@ def main():
             best = min(vals.values())
             cells += [rf"\textbf{{{vals[v]:.2f}}}" if vals[v] == best else f"{vals[v]:.2f}" for v, _ in VARIANTS]
         lines.append(f"{C.CLASS_LABELS[cls]} & " + " & ".join(cells) + r" \\")
-    lines += [r"\bottomrule", r"\end{tabular}"]
+    lines += [r"\bottomrule",
+              r"\multicolumn{7}{p{0.9\linewidth}}{\footnotesize Pixels where $x=0$ (class absent) are excluded, "
+              r"so MAE values may seem higher than usual.} \\",
+              r"\end{tabular}"]
     C.tab_path("table5_mae.tex").write_text("\n".join(lines) + "\n")
     print(piv.loc[C.TABLE_ORDER_MAE].round(2).to_string())
 

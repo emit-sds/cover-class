@@ -24,7 +24,7 @@ from sklearn.preprocessing import StandardScaler
 
 import common as C
 
-MARKERS = {"Simulated": "X", "OOD": "o", "Library": "^"}
+MARKERS = {"Simulated": "X", "EMIT": "o", "Library": "^"}
 
 
 def ood_classes(Y, mode):
@@ -38,7 +38,7 @@ def sources(ood_mode, classes=None):
     Xo, Yo, _, _ = C.load_ood()
     Xl, ll, _ = C.load_library()
     src = {"Simulated": (X, np.array(C.CLASSES)[F.argmax(1)]),
-           "OOD": (Xo, np.array(C.CLASSES)[ood_classes(Yo, ood_mode)]),
+           "EMIT": (Xo, np.array(C.CLASSES)[ood_classes(Yo, ood_mode)]),
            "Library": (Xl, ll)}
     if classes is not None:
         src = {k: (x[np.isin(c, classes)], c[np.isin(c, classes)]) for k, (x, c) in src.items()}
@@ -71,7 +71,7 @@ def paper_style(base=11):
 
 def plot(z, cls, src, ax, legend="outside", density=True, bw_adjust=1.5):
     import seaborn as sns
-    order = sorted(set(cls))
+    order = [c for c in C.DISPLAY_ORDER if c in set(cls)]
     if density:
         for c in order:
             m = cls == c
@@ -86,7 +86,7 @@ def plot(z, cls, src, ax, legend="outside", density=True, bw_adjust=1.5):
             ax.scatter(z[m, 0], z[m, 1], s=22 if lib else 8, alpha=0.75 if lib else 0.45,
                        marker=MARKERS[s], color=C.CLASS_COLORS[c], zorder=3 if lib else 1,
                        edgecolors="black" if lib else "none", linewidths=0.3)
-    h_cls = [Line2D([], [], marker="o", ls="", color=C.CLASS_COLORS[c], markersize=7, label=c) for c in order]
+    h_cls = [Line2D([], [], marker="o", ls="", color=C.CLASS_COLORS[c], markersize=7, label=C.CLASS_LABELS[c]) for c in order]
     h_src = [Line2D([], [], marker=MARKERS[s], ls="", color="gray", markersize=7,
                     label=f"{s} (n={(src == s).sum()})") for s in MARKERS if s in set(src)]
     if legend == "outside":

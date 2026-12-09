@@ -3,7 +3,7 @@
 
 classes: [soil, pv, npv, snow+ice, water]
 
-# v2 simulator config (copy of spectf_decoder_v3/sim_config.yaml with the HPC
+# v2 simulator config (copy of spectf_decoder_v4/sim_config.yaml with the HPC
 # endmember paths remapped to cover-class/datasets/).
 sim_config: sim_config.yaml
 split_frac: 0.5          # endmember train/val split, as in SpecTf training
@@ -20,13 +20,13 @@ forced_fraction:
   base_seed: 44
 
 # Real EMIT validation polygons (OOD). Label 2 (uncertain) is excluded.
-ood_path: ../../datasets/ood/validation_20260908_subsampled.h5
+ood_path: ../../../data/val_merge_20261128_subsampled.h5   # 0908 + 1028_v2 + 1104 merge
 geojson_path: ../../../data/polygons_verified_20260908.geojson
 
-# SpecTf (do not retrain): label-query encoder from spectf_decoder_v3/.
+# SpecTf (do not retrain): label-query encoder from spectf_decoder_v4/ (Fresnel sun+sky glint).
 spectf:
   model_config: spectf_model_config.yaml
-  weights: ../../../spectf_decoder_v3/model_epoch800.pth
+  weights: ../../../spectf_decoder_v4/model_epoch400.pth
 
 # MLP-NPV (Yuliya's mlp0128d2_2048d6 from EMIT-FC/frac-cover).
 mlp:
@@ -67,6 +67,11 @@ sma:
     refl_scale: 0.3
 
 presence_threshold: 0.05   # fraction >= this counts as present (Tables 4, Fig 10)
+
+# Persistent cache of downloaded EMIT granules (~1.9 GB each), outside git and
+# outside outputs/ so deleting outputs/ never re-triggers a download.
+# Override with $EMIT_GRANULE_CACHE.
+granule_cache: ../../../data/emit_granules
 
 outputs: ../outputs
 figures: ../figures

@@ -44,13 +44,13 @@ def main():
     rows = []
     for ax, model, title in zip(axes, ["mlp", "spectf"], ["(a) MLP-NPV", "(b) SpecTF"]):
         hit = C.load_preds(model, "forced")["presence"]
-        for k, name in enumerate(C.CLASSES):
+        for k, name in zip(C.DISPLAY_IDX, C.DISPLAY_ORDER):
             m = cls == k
             c, tpr, n = bin_tpr(frac[m], hit[m, k].astype(float), w)
             lo, hi = wilson(tpr, n)
             color = C.soften(C.CLASS_COLORS[name])
             ax.fill_between(c, lo, hi, color=color, alpha=0.2, lw=0)
-            ax.plot(c, tpr, marker="o", ms=3, lw=1.2, color=color, label=name)
+            ax.plot(c, tpr, marker="o", ms=3, lw=1.2, color=color, label=C.CLASS_LABELS[name])
             rows += [dict(model=model, cls=name, center=a, tpr=b, n=int(d)) for a, b, d in zip(c, tpr, n)]
         ax.set_title(title, loc="left", fontsize=9)
         ax.set_xlim(0, 1), ax.set_ylim(-0.02, 1.02)

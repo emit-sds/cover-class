@@ -1,0 +1,15 @@
+\begin{tabular}{l cc cc cc}
+\toprule
+ & \multicolumn{2}{c}{Threshold} & \multicolumn{2}{c}{Simulated Validation F1} & \multicolumn{2}{c}{EMIT Test F1} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}
+Class & SpecTF & MLP-NPV & SpecTF & MLP-NPV & SpecTF & MLP-NPV \\
+\midrule
+NPV & 0.766 & 0.309 & \textbf{0.87} & 0.86 & \textbf{0.88} & 0.79 \\
+PV & 0.279 & 0.495 & \textbf{0.99} & 0.98 & 0.92 & \textbf{0.94} \\
+Bare & 0.461 & 0.202 & \textbf{0.96} & 0.93 & \textbf{0.96} & 0.95 \\
+Snow/ice & 0.999 & 0.653 & 0.95 & \textbf{0.96} & 0.95 & \textbf{0.99} \\
+Water & 0.456 & 0.372 & \textbf{0.97} & 0.94 & 0.97 & \textbf{0.99} \\
+\midrule
+Mean &  &  & 0.95 & 0.94 & 0.94 & 0.93 \\
+\bottomrule
+\end{tabular}
