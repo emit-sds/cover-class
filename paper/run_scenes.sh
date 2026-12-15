@@ -20,9 +20,15 @@ echo "=== run_scenes.sh $(date) ==="
 
 [ -f outputs/spectf/pred_sim_test.npz ] || { echo "missing SpecTf thresholds: run python pipeline/s02_spectf.py first"; exit 1; }
 
-python pipeline/emit_download.py --check
 SCENES=("${@:-FC-35 FC-A FC-4}")
-python pipeline/emit_download.py ${SCENES[@]}     # all downloads up front
+# Network only if a granule is missing (compute nodes are often offline: copy
+# emit-frac/data/emit_granules/ over, or run this download step on a login node).
+if python pipeline/emit_download.py --list ${SCENES[@]} | grep -q " missing$"; then
+  python pipeline/emit_download.py --check
+  python pipeline/emit_download.py ${SCENES[@]}   # all downloads up front
+else
+  echo "all granules cached; skipping Earthdata"
+fi
 
 for s in ${SCENES[@]}; do
   echo "--- $s $(date)"
