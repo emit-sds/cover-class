@@ -17,19 +17,13 @@ from matplotlib.colors import BoundaryNorm, LinearSegmentedColormap, ListedColor
 import common as C
 
 
-def load_scene(name, sim_thresholds=False):
-    """sim_thresholds: use the conditional map made with the unmodified sim-test thresholds
-    (fraction_map_simthr.npy; scenes without overrides just use fraction_map.npy)."""
+def load_scene(name):
     d = C.out_path("scenes", name, "x").parent
     if not (d / "fraction_map_full.npy").exists():
         raise SystemExit(f"No scene outputs in {d}; run pipeline/s05_scene.py {name} first.")
     out = dict(full=np.load(d / "fraction_map_full.npy"), rgb=np.load(d / "rgb_quicklook.npy"),
                meta=json.loads((d / "scene_meta.json").read_text()))
     cond = d / "fraction_map.npy"
-    if sim_thresholds and out["meta"].get("threshold_overrides"):
-        cond = d / "fraction_map_simthr.npy"
-        if not cond.exists():
-            raise SystemExit(f"No {cond}; run pipeline/s05_scene.py {name} --sim-thresholds first.")
     if cond.exists():
         out["cond"] = np.load(cond)
     return out

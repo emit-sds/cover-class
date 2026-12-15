@@ -1,7 +1,7 @@
 """Stage 5: run a crop of an EMIT L2A RFL scene through SpecTf + E(MC)^2.
 
 Mirrors EMIT-FC scenes/run_scene.py: crop in sensor geometry, drop bad bands,
-classify valid pixels with SpecTf at the sim-test (F1-opt) thresholds
+classify valid pixels with SpecTf at the sim-test thresholds from s02
 (conditional unmixing always uses SpecTf, never the MLP), then unmix
 every valid pixel globally (all classes) and conditionally (predicted classes;
 pixels with no predicted class are left unprocessed -> NaN, as run_scene did).
@@ -59,12 +59,15 @@ def clahe_stretch(rgb, clip_limit=5.0, tile=(8, 8)):
     return rgb.astype(np.float32) / 255.0
 
 
-def main(name, n_jobs=None, chunk=5000, sim_thresholds=False):
+def main(name, n_jobs=None, chunk=5000):
     cfg = scene_config(name)
     out = C.out_path("scenes", name, "x").parent
     weights = str(C.CFG["spectf"]["weights"])
     meta_path = out / "scene_meta.json"
-    if meta_path.exists() and json.loads(meta_path.read_text()).get("spectf_weights", weights) != weights:
+    # Compare <run dir>/<file> rather than the absolute path, so outputs copied to another
+    # machine (e.g. HPC) are still recognised as made with the same checkpoint.
+    tail = lambda p: Path(p).parent.name + "/" + Path(p).name
+    if meta_path.exists() and tail(json.loads(meta_path.read_text()).get("spectf_weights", weights)) != tail(weights):
         raise SystemExit(f"{out} was made with different SpecTf weights; delete it to rerun.")
     ds = xr.open_dataset(cfg["nc_file"])
     wl = xr.open_dataset(cfg["nc_file"], group="sensor_band_parameters")["wavelengths"].values
@@ -82,22 +85,10 @@ def main(name, n_jobs=None, chunk=5000, sim_thresholds=False):
     print(f"{name}: crop [{r0}:{r1}, {c0}:{c1}] -> {h}x{w}, {valid.sum()} valid px, {good.sum()} bands")
 
     np.save(out / "rgb_quicklook.npy", clahe_stretch(cube[:, :, RGB_IDX]))
-    thr = C.load_preds("spectf", "sim_test")["thresholds"].copy()   # sim-test F1-optimal (s02)
-    # Optional per-scene overrides (scenes.yaml `threshold_overrides: {class: thr}`), scene figures only.
-    # Overridden runs get their own conditional SMA cache dir, so switching back reuses the old one.
-    # sim_thresholds=True ignores the overrides and writes fraction_map_simthr.npy
-    # (scene_meta.json is left describing the configured run).
-    overrides = {} if sim_thresholds else (cfg.get("threshold_overrides") or {})
-    for k, v in overrides.items():
-        thr[C.CLASSES.index(k)] = v
-    cond_dir = "sma_conditional" + "".join(f"_{k}{v:g}" for k, v in sorted(overrides.items()))
-    if not sim_thresholds:
-        meta_path.write_text(json.dumps(
-            dict(nc_file=str(cfg["nc_file"]), crop_bounds=[r0, r1, c0, c1], spectf_weights=weights,
-                 thresholds=dict(zip(C.CLASSES, map(float, thr))), threshold_overrides=overrides,
-                 conditional_dir=cond_dir), indent=2))
-    if overrides:
-        print(f"{name}: threshold overrides {overrides}", flush=True)
+    thr = C.load_preds("spectf", "sim_test")["thresholds"]   # sim-test thresholds (s02)
+    meta_path.write_text(json.dumps(
+        dict(nc_file=str(cfg["nc_file"]), crop_bounds=[r0, r1, c0, c1], spectf_weights=weights,
+             thresholds=dict(zip(C.CLASSES, map(float, thr))), threshold_f1_tol=C.THR_TOL), indent=2))
 
     prob_file = out / "class_probabilities.npy"
     if prob_file.exists():
@@ -119,9 +110,10 @@ def main(name, n_jobs=None, chunk=5000, sim_thresholds=False):
 
     cond = np.full_like(full, np.nan)
     idx = np.flatnonzero(presence.any(1))
-    cond[idx] = C.run_sma(flat[idx], wl[good], truth[idx], out / cond_dir,
+    # run_sma reuses cached chunks only if their class subsets match these thresholds.
+    cond[idx] = C.run_sma(flat[idx], wl[good], truth[idx], out / "sma_conditional",
                           subsets=C.subsets_from_presence(presence[idx]), n_jobs=n_jobs, chunk=chunk)
-    np.save(out / ("fraction_map_simthr.npy" if sim_thresholds else "fraction_map.npy"), cond.reshape(h, w, -1))
+    np.save(out / "fraction_map.npy", cond.reshape(h, w, -1))
     print(f"{name}: {len(idx)} px with >=1 detected class; done")
 
 
@@ -130,8 +122,6 @@ if __name__ == "__main__":
     ap.add_argument("name", help="scene key in configs/scenes.yaml, e.g. FC-8")
     ap.add_argument("--n-jobs", type=int, default=None)
     ap.add_argument("--chunk", type=int, default=5000,
-                    help="pixels per Julia process; finished chunks are kept, so a rerun resumes")
-    ap.add_argument("--sim-thresholds", action="store_true",
-                    help="ignore scenes.yaml threshold_overrides; write fraction_map_simthr.npy")
+                    help="max pixels per Julia process; finished chunks are kept, so a rerun resumes")
     args = ap.parse_args()
-    main(args.name, args.n_jobs, args.chunk, args.sim_thresholds)
+    main(args.name, args.n_jobs, args.chunk)

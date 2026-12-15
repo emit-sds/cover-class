@@ -14,7 +14,7 @@ Usage:
     # close the window to save the figure and print the yaml
     python pipeline/pick_crop.py emit20250128t190531 --size 500 --click
 
-Writes figures/crop_pick_<timestamp>.png (full scene + box, and the zoomed crop).
+Writes outputs/figures/crop_pick_<timestamp>.png (full scene + box, and the zoomed crop).
 """
 
 import argparse
@@ -175,7 +175,7 @@ def main():
         matplotlib.use("Agg", force=True)
         fig, *_ = plot(img, gid, state["origin"], size, half, None)
 
-    out = C.fig_path(f"crop_pick_{timestamp(a.fid).lower()}.png")
+    out = C.out_path("figures", f"crop_pick_{timestamp(a.fid).lower()}.png")   # tool output, not a paper figure
     fig.savefig(out, dpi=150)
     print(f"wrote {out}")
     print(yaml_snippet(a.fid, gid, state["origin"], size))

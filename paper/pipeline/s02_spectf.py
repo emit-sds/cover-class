@@ -1,7 +1,8 @@
 """Stage 2: SpecTf presence probabilities (existing spectf_decoder checkpoint).
 
-Thresholds: per-class F1-optimal thresholds fit on the *simulated test set*
-and applied unchanged to OOD (no fitting on the OOD labels). The OOD-optimal
+Thresholds: per class, the lowest threshold whose F1 on the *simulated test set*
+is within paper.yaml `threshold_f1_tol` of the maximum (common.f1_opt_thr),
+applied unchanged to OOD (no fitting on the OOD labels). The OOD-optimal
 thresholds are still recorded in metrics.json (ood_f1_opt_thresholds) for
 reference only. The forced-fraction sweep uses 0.5, as plot_tpr_by_fraction.py
 did (no threshold file).
@@ -32,11 +33,11 @@ def run(predict, tag):
                             ("ood", Xo, C.ood_truth_masked(Yo))]:
         probs = predict(x)
         if thr is None:            # sim_test comes first: fit there, reuse on OOD
-            thr = C.f1_opt_thr(probs, truth)
+            thr = C.f1_opt_thr(probs, truth, C.THR_TOL)
         pred = (probs >= thr[None]).astype(np.int8)
         np.savez_compressed(C.out_path(tag, f"pred_{split}.npz"),
                             probs=probs, thresholds=thr, presence=pred)
-        metrics[split] = dict(thresholds=dict(zip(C.CLASSES, thr.tolist())),
+        metrics[split] = dict(threshold_f1_tol=C.THR_TOL, thresholds=dict(zip(C.CLASSES, thr.tolist())),
                               roc_auc=dict(zip(C.CLASSES, C.roc_auc(truth, probs).tolist())),
                               **C.presence_metrics(truth, pred))
         if split == "ood":

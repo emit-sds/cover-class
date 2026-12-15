@@ -34,7 +34,7 @@ def save(tag, predict):
     for split, x, truth in [("sim_test", X, (F > 0).astype(float)), ("ood", Xo, C.ood_truth_masked(Yo))]:
         z = predict(x)
         if thr is None:            # sim-test thresholds, reused on OOD
-            thr = C.f1_opt_thr(z, truth)
+            thr = C.f1_opt_thr(z, truth, C.THR_TOL)
         pred = (z >= thr[None]).astype(np.int8)
         np.savez_compressed(C.out_path(tag, f"pred_{split}.npz"), probs=z, thresholds=thr, presence=pred)
         print(tag, split, "logit thr", thr.round(2), "empty subsets", round(float((pred.sum(1) == 0).mean()), 3))

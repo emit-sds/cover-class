@@ -7,6 +7,7 @@ E(MC)^2 runner. Pipeline stages under pipeline/ write to outputs/; the
 figureN.py / tableN.py scripts only read from outputs/.
 """
 
+import hashlib
 import json
 import os
 import subprocess
@@ -45,12 +46,14 @@ def load_config():
     for k in ("model_config", "weights"):
         cfg["spectf"][k] = _resolve(cfg["spectf"][k], base)
     for k in ("julia", "julia_project", "julia_depot", "script"):
-        cfg["sma"][k] = _resolve(cfg["sma"][k], base)
+        # $SMA_JULIA, $SMA_JULIA_PROJECT, $SMA_JULIA_DEPOT override paper.yaml (e.g. on HPC).
+        cfg["sma"][k] = _resolve(os.environ.get(f"SMA_{k.upper()}", cfg["sma"][k]), base)
     return cfg
 
 
 CFG = load_config()
 CLASSES = list(CFG["classes"])
+THR_TOL = float(CFG["threshold_f1_tol"])
 OUT = CFG["outputs"]
 FIG_DIR = CFG["figures"]
 TAB_DIR = CFG["tables"]
@@ -157,9 +160,14 @@ def ood_truth_masked(Y):
 
 
 # -------------------------------------------------------------- thresholds --
-def f1_opt_thr(probs, truth):
+def f1_opt_thr(probs, truth, tol=0.0):
     """Per-class F1-optimal probability threshold (EMIT-FC analysis.f1_opt_thr).
 
+    tol: return the *lowest* threshold whose F1 is within `tol` of the maximum
+    instead of the exact argmax. The sim-test F1 curves are flat near their peak
+    (SpecTf snow+ice: F1 0.952-0.953 from thr 0.9 to 0.9991), so the argmax is
+    mostly noise; the paper uses tol = paper.yaml `threshold_f1_tol` (0.001).
+    tol=0 is the plain argmax (ties -> lowest threshold), as in EMIT-FC.
     truth: 0/1 with NaN to ignore. Classes with <2 truth values -> 1.0.
     """
     from sklearn.metrics import precision_recall_curve
@@ -173,7 +181,8 @@ def f1_opt_thr(probs, truth):
         p, r, t = precision_recall_curve(yt, yp)
         p, r = p[:-1], r[:-1]
         fb = 2 * p * r / (p + r + 1e-12)
-        thr.append(float(t[int(np.nanargmax(fb))]) if t.size else 1.0)
+        # t is increasing, so the first index within tol is the lowest threshold.
+        thr.append(float(t[np.flatnonzero(fb >= np.nanmax(fb) - tol)[0]]) if t.size else 1.0)
     return np.array(thr)
 
 
@@ -287,22 +296,40 @@ def write_sma_csv(path, X, wavelengths, truth):
     df.to_csv(path, index=False)
 
 
+def _chunk_matches(d, X, lo, hi):
+    """True if chunk dir d holds pixels X[lo:hi]: range.json, or for chunks written before
+    range.json existed, the row count and first/last spectra of input.csv."""
+    if (d / "range.json").exists():
+        return json.loads((d / "range.json").read_text()) == [lo, hi]
+    if not (d / "input.csv").exists():
+        return False
+    old = pd.read_csv(d / "input.csv").iloc[:, :X.shape[1]].to_numpy(np.float32)
+    return len(old) == hi - lo and np.allclose(old[[0, -1]], X[[lo, hi - 1]], atol=1e-6)
+
+
 def run_sma(X, wavelengths, truth, out_dir, subsets=None, n_jobs=None, chunk=None):
     """Unmix X with unmix_pipeline_v2.jl, split across parallel Julia processes.
 
     subsets: per-pixel list of predicted class names (conditional unmixing), or
-    None for global unmixing over all classes. Results do not depend on the
+    None for global unmixing over all classes. n_jobs: parallel Julia processes
+    (default $SMA_N_JOBS, else paper.yaml sma.n_jobs); chunk: max pixels per process. Results do not depend on the
     chunking: the fork reseeds its RNG per pixel/MC draw. Returns fractions
     (N, n_classes) in CLASSES order and writes predicted_fraction.csv.
     """
     sma = CFG["sma"]
     out_dir = Path(out_dir)
     final = out_dir / "predicted_fraction.csv"
-    if final.exists():
+    # Conditional results depend on the per-pixel class subsets (i.e. on the
+    # classifier thresholds), so a cached run is only reused if its subsets match;
+    # otherwise the affected chunks are recomputed in place.
+    subsets_key = None if subsets is None else hashlib.sha1(json.dumps(subsets).encode()).hexdigest()
+    key_file = out_dir / "class_subsets.sha1"
+    if final.exists() and (subsets_key is None or (key_file.exists() and key_file.read_text() == subsets_key)):
         return pd.read_csv(final)[CLASSES].to_numpy()
-    n_jobs = n_jobs or sma["n_jobs"]
+    n_jobs = n_jobs or int(os.environ.get("SMA_N_JOBS", sma["n_jobs"]))
     n = len(X)
-    chunk = chunk or int(np.ceil(n / n_jobs))
+    # chunk is a maximum: with many cores, use smaller chunks so every job gets work.
+    chunk = min(chunk or n, int(np.ceil(n / n_jobs)))
     lib = out_path("data", "unmixing_library.csv")
     work = out_dir / "chunks"
     work.mkdir(parents=True, exist_ok=True)
@@ -313,9 +340,17 @@ def run_sma(X, wavelengths, truth, out_dir, subsets=None, n_jobs=None, chunk=Non
     def job(k):
         lo, hi = k * chunk, min(n, (k + 1) * chunk)
         d = work / f"{k:04d}"
-        if (d / "predicted_fraction.csv").exists():
+        # A finished chunk is reused only if it covers the same pixel range (chunking
+        # depends on n_jobs) and, for conditional runs, the same class subsets.
+        rng_file = d / "range.json"
+        done = (d / "predicted_fraction.csv").exists() and _chunk_matches(d, X, lo, hi)
+        if done and subsets is not None:
+            done = json.loads((d / "class_subset.json").read_text()) == subsets[lo:hi]
+        if done:
             return d
         d.mkdir(exist_ok=True)
+        (d / "predicted_fraction.csv").unlink(missing_ok=True)
+        rng_file.unlink(missing_ok=True)
         write_sma_csv(d / "input.csv", X[lo:hi], wavelengths, truth[lo:hi])
         cmd = [str(sma["julia"]), f"--project={sma['julia_project']}", str(sma["script"]),
                "--sim_file", str(d / "input.csv"), "--out_dir", str(d),
@@ -329,6 +364,7 @@ def run_sma(X, wavelengths, truth, out_dir, subsets=None, n_jobs=None, chunk=Non
             cmd += ["--force_full_classes", "false", "--class_subset_file", str(d / "class_subset.json")]
         with open(d / "julia.log", "w") as log:
             subprocess.run(cmd, check=True, env=env, stdout=log, stderr=subprocess.STDOUT)
+        rng_file.write_text(json.dumps([lo, hi]))
         return d
 
     n_chunks = int(np.ceil(n / chunk))
@@ -337,6 +373,8 @@ def run_sma(X, wavelengths, truth, out_dir, subsets=None, n_jobs=None, chunk=Non
     df = pd.concat([pd.read_csv(d / "predicted_fraction.csv") for d in dirs], ignore_index=True)
     assert len(df) == n, (len(df), n)
     df.to_csv(final, index=False)
+    if subsets_key is not None:
+        key_file.write_text(subsets_key)
     return df[CLASSES].to_numpy()
 
 

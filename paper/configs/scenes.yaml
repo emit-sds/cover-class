@@ -34,21 +34,16 @@ FC-A:
   granule: EMIT_L2A_RFL_001_20250128T190531_2502813_005
   crop_size: 500
   crop_origin: [585, 115]
-  # Scene-only snow/ice threshold (sim-test F1-opt is 0.9991, which leaves ~13% of
-  # this crop with no predicted class). Trial 2026-12-02; remove to revert.
-  threshold_overrides: {snow+ice: 0.99}
 
-# Trial 2026-12-03: same crop as FC-A on the reprocessed EMITL2ARFL v002 reflectance
-# (published 2026-11-17), to check whether the bright-snow misses are a v001
-# reflectance issue. Same thresholds/override as FC-A. Not used by any figure by default:
-#   python figure11.py --scene FC-A-v2; python figure12.py --scene FC-A-v2
+# Same crop as FC-A on the reprocessed EMITL2ARFL v002 reflectance (published
+# 2026-11-17). Pending decision on v001 vs v002 for Figs 11-12; not run by default:
+#   ./run_scenes.sh FC-A-v2   (figures get a _fc-a-v2 / _FC-A-v2 suffix)
 FC-A-v2:
   fid: emit20250128t190531
   rfl_version: "002"
   granule: EMIT_L2A_RFL_002_20250128T190531
   crop_size: 500
   crop_origin: [585, 115]
-  threshold_overrides: {snow+ice: 0.99}
 
 # Figure 6 -- validation polygon FC-35 (only needs the granule, no unmixing).
 FC-35:

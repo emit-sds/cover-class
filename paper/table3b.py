@@ -1,6 +1,6 @@
 """Table 3b (new): presence-classifier performance alone, before unmixing.
 
-Per class, for SpecTF and MLP-NPV: the decision threshold (F1-optimal on the
+Per class, for SpecTF and MLP-NPV: the decision threshold (lowest within threshold_f1_tol of max F1 on the
 simulated test set; the same threshold is applied to OOD), F1 at that
 threshold, on the simulated test set and on the real EMIT OOD validation set.
 Uncertain OOD labels are excluded. ROC AUC is kept in the CSV only.

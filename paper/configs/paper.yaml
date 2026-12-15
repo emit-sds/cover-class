@@ -66,6 +66,12 @@ sma:
     combination_type: class-even
     refl_scale: 0.3
 
+# Classifier presence thresholds: per class, the LOWEST probability whose sim-test F1
+# is within this tolerance of the maximum (common.f1_opt_thr). The sim-test F1 curves
+# are flat near the peak, so the plain argmax (tol 0) is mostly noise; e.g. SpecTf
+# snow+ice argmax 0.9991 vs 0.883 at tol 0.001 (2026-12-14, user decision).
+threshold_f1_tol: 0.001
+
 presence_threshold: 0.05   # fraction >= this counts as present (Tables 4, Fig 10)
 
 # Persistent cache of downloaded EMIT granules (~1.9 GB each), outside git and

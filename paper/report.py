@@ -41,7 +41,7 @@ def main():
     out = ["# v2 simulator + SpecTf (spectf_decoder_v4, epoch 400) results vs. current manuscript", "",
            f"Format: `manuscript → **regenerated**`. EMIT Test = {C.CFG['ood_path'].name} "
            f"({len(np.unique(ids))} polygons, {len(Yo):,} spectra) for all models. "
-           "Classifier thresholds are F1-optimal on Simulated Validation and applied unchanged to EMIT Test.", ""]
+           f"Classifier thresholds: lowest within {C.THR_TOL:g} of max F1 on Simulated Validation, applied unchanged to EMIT Test.", ""]
 
     t3b = pd.read_csv(C.tab_path("table3b_classifier.csv")).set_index(["model", "split", "cls"])
     out += ["## Table 3b (new) — classifier only (Simulated Validation thresholds)", "",
@@ -111,7 +111,7 @@ def main():
     thr = {m: C.load_preds(m, "sim_test")["thresholds"] for m in ("spectf", "mlp")}
     ood_opt = {m: json.loads(C.out_path(m, "metrics.json").read_text())["ood"]["ood_f1_opt_thresholds"]
                for m in ("spectf", "mlp")}
-    out += ["", "## Presence thresholds (F1-optimal on Simulated Validation; used everywhere)", "",
+    out += ["", f"## Presence thresholds (lowest within {C.THR_TOL:g} of max F1 on Simulated Validation; used everywhere)", "",
             "EMIT Test-optimal thresholds shown for reference only (not used).", "",
             "| Class | SpecTF | MLP-NPV | SpecTF (EMIT Test-opt, unused) | MLP-NPV (EMIT Test-opt, unused) |", "|---|---|---|---|---|"]
     out += [f"| {C.CLASS_LABELS[c]} | {thr['spectf'][j]:.3f} | {thr['mlp'][j]:.3f} | "

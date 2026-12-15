@@ -6,6 +6,9 @@ batch 64, BCE on the combined logits + 0.3 x BCE on the full auxiliary NPV
 branch, labels = class present (fraction > 0). Each seed draws a fresh
 mixture stream from the *train* endmember split. The final seed is the one
 whose mean sim-test F1 is closest to the CV median (EMIT-FC final_model.py).
+Selection uses plain argmax-F1 thresholds (tol 0) so the chosen model does not
+depend on threshold_f1_tol (with tol 0.001 the pick would move 2550 -> 6818 on
+a 0.001 F1 difference); the saved predictions use the paper tolerance.
 
 Writes outputs/mlp/seed_<s>/{model.pt,metrics.json,loss.csv}, selection.json,
 and pred_{sim_test,ood,forced}.npz for the chosen seed.
@@ -74,8 +77,8 @@ def eval_seed(seed):
     res, thr = {}, None
     for split, x, truth in [("sim_test", X, (F > 0).astype(float)), ("ood", Xo, C.ood_truth_masked(Yo))]:
         p = C.predict_mlp(model, x)
-        if thr is None:            # sim-test F1-optimal thresholds, reused on OOD
-            thr = C.f1_opt_thr(p, truth)
+        if thr is None:            # sim-test thresholds, reused on OOD
+            thr = C.f1_opt_thr(p, truth)   # tol 0: model selection only
         res[split] = C.presence_metrics(truth, (p >= thr[None]).astype(int))
         res[split]["mean_f1"] = float(np.mean([res[split][c]["f1"] for c in C.CLASSES]))
     C.out_path("mlp", f"seed_{seed}", "metrics.json").write_text(json.dumps(res, indent=2, default=float))

@@ -29,10 +29,7 @@ for s in ${SCENES[@]}; do
   case $s in
     FC-35) python figure6.py ;;
     FC-4)  python pipeline/s05_scene.py FC-4 && python figure1.py && python scene_info.py FC-4 ;;
-    FC-A)  python pipeline/s05_scene.py FC-A && python figure11.py && python figure12.py && python scene_info.py FC-A ;;
-    FC-A-v2) python pipeline/s05_scene.py FC-A-v2 && python figure11.py --scene FC-A-v2 && python figure12.py --scene FC-A-v2 && python scene_info.py FC-A-v2 ;;
-    FC-8)  python pipeline/s05_scene.py FC-8 && python figure11.py --scene FC-8 && python figure12.py --scene FC-8 && python scene_info.py FC-8 ;;
-    *)     python pipeline/s05_scene.py "$s" ;;
+    *)     python pipeline/s05_scene.py "$s" && python figure11.py --scene "$s" && python figure12.py --scene "$s" && python scene_info.py "$s" ;;
   esac
 done
 echo "=== done $(date) ==="

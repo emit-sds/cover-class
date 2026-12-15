@@ -40,7 +40,7 @@ JULIA_DEPOT_PATH=../julia-depot ../julia-1.10.5/bin/julia --project=. \
 | Stage | Produces |
 |---|---|
 | `pipeline/s01_make_data.py` | 10k held-out sim test set (val endmember split, seed 43), stratified forced-fraction set (5 classes x 20 bins x 1000), and the SMA library (v2-subsampled train-split endmembers: soil 80, pv 40, npv 40, snow+ice 50, water 50) |
-| `pipeline/s02_spectf.py` | SpecTf probabilities and sim-test F1-optimal thresholds |
+| `pipeline/s02_spectf.py` | SpecTf probabilities and sim-test thresholds (see Conventions) |
 | `pipeline/s03_train_mlp.py` | MLP-NPV trained over 10 CV seeds; picks the seed whose sim mean F1 is closest to the median |
 | `pipeline/s04_sma.py` | E(MC)^2 `nmc30_nend25_bvls`, global plus SpecTf- and MLP-conditional, on sim test and OOD |
 | `pipeline/emit_download.py [names]` | EMIT L2A RFL granules via CMR + Earthdata login, into the persistent granule cache |
@@ -115,7 +115,8 @@ scene directory made with different SpecTf weights. Delete
 |---|---|---|---|
 | FC-35 | 6 | none (no model) | none |
 | FC-A | 11, 12 | 500x500 at [585, 115] (emit20250128t190531, picked with `pipeline/pick_crop.py`) | global + SpecTf-conditional |
-| FC-8 | previous 11, 12 (`--scene FC-8`) | 500x500 at [100, 100] (matched to manuscript panel) | global + SpecTf-conditional |
+| FC-A-v2 | not used yet (FC-A on L2A RFL v002; `./run_scenes.sh FC-A-v2`) | same as FC-A | global + SpecTf-conditional |
+| FC-8 | previous 11, 12 (`./run_scenes.sh FC-8`) | 500x500 at [100, 100] (matched to manuscript panel) | global + SpecTf-conditional |
 | FC-4 | 1 | 500x500 at [0, 0] | global (+ conditional, unused) |
 
 A 600x600 crop is ~360k pixels. FC-8's global run measured ~44 ms/pixel per
@@ -124,6 +125,37 @@ the per-pixel time. Conditional runs are faster because 1-class pixels skip
 E(MC)^2. The pipeline was validated end to end on
 the local `test-scene` entry, a 40x40 crop of `data/test-scene`.
 
+### Running on a many-core machine (HPC)
+
+E(MC)^2 dominates the run time and scales with cores: `common.run_sma` runs
+`$SMA_N_JOBS` (default `sma.n_jobs` = 8) single-threaded Julia processes. Results do
+not depend on the job count. Julia paths can be overridden without editing
+`paper.yaml`, via `$SMA_JULIA`, `$SMA_JULIA_PROJECT`, and `$SMA_JULIA_DEPOT`. Set up the
+Julia fork as in Setup, using the Linux Julia 1.10.5 tarball.
+
+```bash
+export SMA_N_JOBS=$(nproc)        # or your allocation's core count
+./run_all.sh                      # s01-s04, tables, figures, report
+./run_scenes.sh                   # FC-35, FC-A, FC-4 (add FC-A-v2 / FC-8 if wanted)
+```
+
+SpecTf (s02, s05) runs on CUDA if there is a GPU, otherwise on CPU. Keep the
+default batch of 128 on MPS.
+
+**What a threshold change recomputes.** Cached results under `outputs/` are reused
+only where they are still valid:
+- `s02` and `s03` rewrite `pred_*.npz` every time they run. `s03` skips training for
+  seeds whose `model.pt` exists, so it only re-evaluates.
+- Global SMA (`outputs/sma/*/global`, `outputs/scenes/*/sma_global`) does not
+  depend on thresholds and is reused.
+- Conditional SMA (`outputs/sma/*/{spectf,mlp}`, `outputs/scenes/*/sma_conditional`)
+  stores a hash of its per-pixel class subsets. If the thresholds change the subsets,
+  only the chunks whose subsets differ are re-unmixed.
+- Chunks are also keyed by pixel range. Changing `$SMA_N_JOBS` re-chunks a run that
+  has not finished, but never touches a finished `predicted_fraction.csv`.
+
+To start from scratch, delete `outputs/` (granules live outside it).
+
 ## Conventions (same as EMIT-FC unless noted)
 
 - **OOD**: `data/val_merge_20261128_subsampled.h5` (163 polygons, 26,169
@@ -131,9 +163,19 @@ the local `test-scene` entry, a 40x40 crop of `data/test-scene`.
   every model. Uncertain labels (2) are excluded. The manuscript had used the
   20260317 file for SpecTf and the class-count figure, and 20260908 for the rest.
 - **Thresholds** (changed 2026-11-28, research-team decision): per-class
-  F1-optimal thresholds fit on the **simulated test set** only, then applied
+  thresholds fit on the **simulated test set** only, then applied
   unchanged to OOD and to scenes, for both SpecTF and MLP-NPV. Nothing is fit on
-  the OOD labels (EMIT-FC fit OOD thresholds in-sample on OOD). The OOD-optimal
+  the OOD labels (EMIT-FC fit OOD thresholds in-sample on OOD).
+  Since 2026-12-14 the threshold is the **lowest** one whose sim-test F1 is within
+  `threshold_f1_tol` = 0.001 of the maximum (`common.f1_opt_thr`), not the exact
+  argmax. The sim-test F1 curves are flat near the peak, so the argmax was mostly
+  noise: SpecTf snow+ice had F1 0.952-0.953 anywhere from 0.9 to its argmax of
+  0.9991, and at 0.9991 the FC-A scene calls swung on small reflectance changes
+  (v001 vs v002). With the tolerance, SpecTf thresholds are soil 0.327, PV 0.246,
+  NPV 0.741, snow+ice 0.883, water 0.384, and sim F1 drops by at most 0.001 per class.
+  The per-scene `threshold_overrides` (FC-A snow+ice 0.99) are gone.
+  MLP-NPV seed *selection* still uses the plain argmax (tol 0), so the chosen
+  seed does not depend on the tolerance. The OOD-optimal
   thresholds are still logged in `outputs/<model>/metrics.json` for reference.
   The forced-fraction sweep (Fig 9) uses 0.5, as `plot_tpr_by_fraction.py` did.
 - **Table 3b** (new): classifier-only per-class F1 (ROC AUC kept in the CSV only) on sim test and
