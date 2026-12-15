@@ -336,6 +336,10 @@ def run_sma(X, wavelengths, truth, out_dir, subsets=None, n_jobs=None, chunk=Non
     # One BLAS thread per process: parallelism comes from n_jobs processes, and
     # the matrices (207 x 25) are too small for threaded BLAS to help.
     env = dict(os.environ, JULIA_DEPOT_PATH=str(sma["julia_depot"]), OPENBLAS_NUM_THREADS="1")
+    # Julia's packaged libraries (JLLs) need no LD_LIBRARY_PATH. An inherited one (conda env,
+    # HPC modules) can load a foreign Qt6 ahead of Qt6Base_jll's and crash `using SpectralUnmixing`
+    # (via Plots -> GR) with "undefined symbol ... Qt_6_PRIVATE_API".
+    env.pop("LD_LIBRARY_PATH", None)
 
     def job(k):
         lo, hi = k * chunk, min(n, (k + 1) * chunk)

@@ -21,6 +21,7 @@ pip install seaborn opencv-python-headless       # figures 7/8, scene RGB
 E(MC)^2 runs `julia/unmix_pipeline_v2.jl` (Marchetti's script) on the
 `add_spec_res` branch of her SpectralUnmixing.jl fork. The upstream emit-sds
 release has a different API. Paths are set in `configs/paper.yaml`.
+See `julia/fork.md` for how the fork differs and what switching to upstream would take.
 
 ```bash
 cd ~/Documents/EMIT/tools
