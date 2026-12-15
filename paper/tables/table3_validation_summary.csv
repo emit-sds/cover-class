@@ -1,0 +1,6 @@
+cls,poly_present,poly_absent,poly_uncertain,spec_present,spec_absent,spec_uncertain
+NPV,53,81,29,6485,14969,4715
+PV,51,102,10,7668,17000,1501
+Bare,52,78,33,7593,14744,3832
+Snow/ice,33,129,1,6325,19644,200
+Water,39,119,5,7679,17490,1000

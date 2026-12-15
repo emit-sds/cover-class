@@ -1,0 +1,57 @@
+# Scene crops for the manuscript scene figures. Scenes with a `fid` are fetched
+# from LP DAAC (EMITL2ARFL v001) by pipeline/emit_download.py into the granule
+# cache (`granule_cache` in paper.yaml); `granule` is the CMR GranuleUR, used to
+# find the cached file without a CMR query. Scenes with `nc_file` (relative to
+# this directory) use a local file instead. Crops are in sensor (downtrack, crosstrack) geometry, as in
+# EMIT-FC scenes/run_scene.py; crop_origin is [row, col] of the top-left corner.
+
+# Figure 1 -- global unmixing of a desert scene (Grand Erg Oriental, eastern Algeria;
+# crop centre 30.139N, 7.781E. EMIT-FC and the manuscript caption said Anti-Atlas,
+# Morocco at 7.779 W -- longitude sign error).
+# EMIT-FC scenes.yml: FC-4, crop 600 at [0, 0]; reduced to 500 (2026-12-02, user)
+# to match the 500x500 Fig 11-12 crop. Old 600 outputs: outputs/scenes/FC-4_crop600_prev/.
+FC-4:
+  fid: emit20250124t125641_o02409_s001
+  granule: EMIT_L2A_RFL_001_20250124T125641_2502409_027
+  crop_size: 500
+  crop_origin: [0, 0]
+
+# Previous Figures 11-12 scene -- Northern Patagonian Ice Field. The EMIT-FC README's
+# --crop-size 600 --crop-origin 500,500 is NOT the manuscript crop: template-
+# matching the manuscript RGB panel against this granule (2026-12-02) gives
+# 500x500 at [100, 100] (corr 0.86, no flip; scale bar consistent).
+FC-8:
+  fid: emit20230904t172442_o24711_s000
+  granule: EMIT_L2A_RFL_001_20230904T172442_2324711_001
+  crop_size: 500
+  crop_origin: [100, 100]
+
+# Figures 11-12 (replacement, 2026-12-02) -- snowy farmland and reservoir arm,
+# NE Kansas (PI's choice of granule; crop picked with pipeline/pick_crop.py).
+# Not a validation polygon; "FC-A" is just a label.
+FC-A:
+  fid: emit20250128t190531
+  granule: EMIT_L2A_RFL_001_20250128T190531_2502813_005
+  crop_size: 500
+  crop_origin: [585, 115]
+
+# Same crop as FC-A on the reprocessed EMITL2ARFL v002 reflectance (published
+# 2026-11-17). Pending decision on v001 vs v002 for Figs 11-12; not run by default:
+#   ./run_scenes.sh FC-A-v2   (figures get a _fc-a-v2 / _FC-A-v2 suffix)
+FC-A-v2:
+  fid: emit20250128t190531
+  rfl_version: "002"
+  granule: EMIT_L2A_RFL_002_20250128T190531
+  crop_size: 500
+  crop_origin: [585, 115]
+
+# Figure 6 -- validation polygon FC-35 (only needs the granule, no unmixing).
+FC-35:
+  fid: emit20240701t235941_o18315_s001
+  granule: EMIT_L2A_RFL_001_20240701T235941_2418315_004
+
+# Local smoke-test scene (already on disk) used to validate the scene pipeline.
+test-scene:
+  nc_file: ../../../data/test-scene/EMIT_L2A_RFL_001_20250404T194611_2509413_006.nc
+  crop_size: 40
+  crop_origin: [600, 600]
